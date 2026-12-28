@@ -1,7 +1,7 @@
 // Mod tests, run against the engine itself: `claude plugin test .`
 import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, PromptEditInput, PromptEditResult } from 'claude-code'
 
 const ME = { kind: 'composer' } as const
 const GRILL = '❓ **Q1** - **One**: a\n\n❓ **Q2** - **Two**: b\n\n❓ **Q3** - **Three**: c'
@@ -26,8 +26,10 @@ function world(on: On) {
 }
 
 // One key typed at `at` (a bare cursor move when `inputText` is '').
+// The test engine runs prompt.edit, but the vendored types (2.1.347) leave it off `$.prompt`.
+type Edit = (e: PromptEditInput) => Promise<PromptEditResult>
 const type = ($: Engine, text: string, at: number, inputText: string) =>
-  $.prompt.edit({ origin: ME, text, cursor: at, start: at, end: at, inputText })
+  ($.prompt as unknown as { edit: Edit }).edit({ origin: ME, text, cursor: at, start: at, end: at, inputText })
 
 test('a digit after a pick picks; after a cursor move it is typed', async ($, on) => {
   const box = world(on)
