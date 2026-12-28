@@ -26,7 +26,7 @@ The plugin never submits a prompt on its own.
 - **Preview.** The focused row shows its whole prompt under it.
 - **`/next-steps off`** pauses suggestions for this session; `/next-steps on` resumes.
 
-Run the tests with `claude plugin test .`.
+Run the tests with `claude plugin test .` (draft helpers in `test/picks.test.ts`, the typed-digit hook in `hooks/register.test.tsx`).
 
 ## How it works
 
@@ -46,3 +46,11 @@ Suggestions draw in the terminal. Other surfaces show nothing.
 | --- | --- | --- |
 | `minAnswerChars` | `80` | Skip suggestions after answers shorter than this |
 | `suggestSkills` | `true` | Tell the suggester which skills and slash commands the session has |
+
+## Known shortcuts
+
+Deliberate limits, each marked in the code with a `shortcut:` comment (list them with `/ponytail-debt`):
+
+| Where | Limit | Revisit when |
+| --- | --- | --- |
+| `hooks/register.tsx` (`prompt.edit` hook) | A paste of 1-4 digits right after a pick picks rows instead of typing: the engine sends a paste and a fast burst of keys the same way. | The engine marks pastes in `prompt.edit`. |
