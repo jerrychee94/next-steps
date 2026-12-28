@@ -1,0 +1,5 @@
+{
+  "name": "next-steps-fork",
+  "owner": { "name": "local" },
+  "plugins": [{ "name": "next-steps", "source": "./", "description": "Fork of next-steps with multi-pick, add all, grill rows" }]
+}
