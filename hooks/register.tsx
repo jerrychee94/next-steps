@@ -260,7 +260,8 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (!enabled || e.reason !== 'answer') return result
+    // A subagent's turn (agentId set) must not replace the main thread's rows.
+    if (!enabled || e.reason !== 'answer' || e.agentId !== undefined) return result
     // A grilling round: its questions are the rows, no fork needed.
     const questions = grillQuestions(e.answer)
     if (questions.length > 0) {
@@ -277,6 +278,7 @@ export const register: Register = (on, options) => {
   // Anything else types as usual and disarms this until the next pick.
   on('prompt.edit', async ($, e, next) => {
     if (view.kind !== 'offer' || lastFill === null) return next(e)
+    // shortcut: a paste of 1-4 digits arrives like a typed burst (no key), so it picks too; tell them apart if the engine ever flags pastes.
     const atEnd = e.text === lastFill && e.start === e.text.length && e.end === e.start
     const picks = atEnd ? burstPicks(e.inputText, view.items.length) : null
     if (picks === null) {
