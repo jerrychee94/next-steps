@@ -32,7 +32,7 @@ export function addAll(draft: string, items: readonly Suggestion[]): string {
 // A grilling round: "❓ **Q1** - **Title**: ...". One row per question;
 // pressing it toggles "Q1: yes" (accept the recommendation) in the draft.
 const GRILL_QUESTION = /❓\s*\*\*Q(\d+)\*\*\s*[-–—]\s*\*\*([^*\n]+)\*\*/gu
-export const GRILL_MAX = 8 // digits 1-8; 9 is "add all", 0 dismisses
+const GRILL_MAX = 8 // digits 1-8; 9 is "add all", 0 dismisses
 
 export function grillQuestions(answer: string): { n: string; title: string }[] {
   const seen = new Set<string>()
