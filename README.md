@@ -49,7 +49,7 @@ Suggestions draw in the terminal. Other surfaces show nothing.
 
 ## Known shortcuts
 
-Deliberate limits, each marked in the code with a `shortcut:` comment (list them with `/ponytail-debt`):
+Deliberate limits, each marked in the code with a `shortcut:` comment (list them with `grep -rn 'shortcut:' hooks`):
 
 | Where | Limit | Revisit when |
 | --- | --- | --- |
