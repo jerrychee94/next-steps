@@ -16,6 +16,15 @@ Press `1`, `2` or `3` from an empty prompt box (or click one) and that prompt is
 
 The plugin never submits a prompt on its own.
 
+## Install
+
+```
+claude plugin marketplace add jerrychee94/next-steps
+claude plugin install next-steps@next-steps-fork
+```
+
+Then run `/reload-plugins`. If the original `next-steps@claude-community` is installed, disable it first: both draw the same rows.
+
 ## Fork additions
 
 - **Pick several.** Each pick is one line of the draft and its row shows `(added)`. Press it again to take that line back out. If you edited the line, the draft is left alone and the mark clears.
@@ -26,7 +35,7 @@ The plugin never submits a prompt on its own.
 - **Preview.** The focused row shows its whole prompt under it.
 - **`/next-steps off`** pauses suggestions for this session; `/next-steps on` resumes.
 
-Run the tests with `claude plugin test .` (draft helpers in `test/picks.test.ts`, the typed-digit hook in `hooks/register.test.tsx`).
+Check a change with `npx -p typescript tsc -p .` (types) and `claude plugin test .` (tests: draft helpers in `test/picks.test.ts`, the typed-digit hook in `hooks/register.test.tsx`).
 
 ## How it works
 
