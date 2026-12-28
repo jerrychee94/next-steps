@@ -11,14 +11,25 @@
 // The fork is also handed the session's skills and slash commands
 // ($.command.list), so a suggestion can be "/skill arguments".
 
+// Fork additions: several picks at once (each one line of the draft, marked
+// "(added)", pressed again to take it back out), 9 adds all, digits typed at
+// the end of the plugin's own draft keep picking (prompt.edit), r asks for
+// fresh ideas, a grilling round's questions become rows, the focused row shows
+// its full prompt, and /next-steps on|off pauses the fork for the session.
+
 import type { CommandInfo, EngineInterface, Register, RenderElement } from 'claude-code'
+import { addAll, addLine, burstPicks, grillQuestions, hasLine, removeLine } from './picks'
+import type { Suggestion } from './picks'
 
-type Suggestion = { label: string; prompt: string }
+type Offer = {
+  kind: 'offer'
+  mode: 'next' | 'grill'
+  items: Suggestion[]
+  added: boolean[]
+  focused: number | null
+}
 
-type View =
-  | { kind: 'hidden' }
-  | { kind: 'loading'; turnId: string }
-  | { kind: 'offer'; items: Suggestion[] }
+type View = { kind: 'hidden' } | { kind: 'loading'; token: number } | Offer
 
 const MAX_SUGGESTIONS = 3
 const LABEL_MAX = 48
@@ -139,17 +150,107 @@ function parseSuggestions(reply: string, known: ReadonlySet<string> | null): Sug
   return items
 }
 
-// Session-local view state; a hot reload resets it, which is fine.
+// Session-local state; a hot reload resets it, which is fine.
 let view: View = { kind: 'hidden' }
+let enabled = true
+// The draft exactly as this plugin last wrote it. While the box still holds
+// it, digits typed at its end pick from the list; null once anything else
+// happens, until the next pick.
+let lastFill: string | null = null
+// Which fork is current: a newer turn or an `r` makes older replies stale.
+let token = 0
+
+const COMMAND = 'next-steps'
 
 function show($: EngineInterface, nextView: View): void {
   view = nextView
+  if (nextView.kind !== 'offer') lastFill = null
   $.ui.invalidate('ui.render')
+}
+
+function offer(mode: Offer['mode'], items: Suggestion[]): Offer {
+  return { kind: 'offer', mode, items, added: items.map(() => false), focused: null }
+}
+
+// One pick against a draft: 1-8 toggles that row, 9 adds every row.
+function pick(o: Offer, draft: string, digit: number): { draft: string; added: boolean[]; note?: string } {
+  if (digit === 9) return { draft: addAll(draft, o.items), added: o.items.map(() => true) }
+  const i = digit - 1
+  const item = o.items[i]
+  if (item === undefined) return { draft, added: o.added }
+  const added = o.added.map((on, j) => (j === i ? !on : on))
+  if (!o.added[i]) return { draft: hasLine(draft, item.prompt) ? draft : addLine(draft, item.prompt), added }
+  const removed = removeLine(draft, item.prompt)
+  return removed === null ? { draft, added, note: 'edited, not removed' } : { draft: removed, added }
+}
+
+// A row's press or click: 0 dismisses, else pick against the live draft.
+async function press($: EngineInterface, digit: number): Promise<void> {
+  if (view.kind !== 'offer') return
+  if (digit === 0) return show($, { kind: 'hidden' })
+  const box = await $.prompt.read()
+  const r = pick(view, box.text, digit)
+  if (r.note !== undefined) $.ui.toast(r.note)
+  let text = box.text
+  if (r.draft !== box.text) {
+    const filled = await $.prompt.fill({ text: r.draft })
+    if (!filled.isFilled) return void $.ui.toast('could not fill the prompt box')
+    text = filled.text
+  }
+  if (view.kind !== 'offer') return
+  view = { ...view, added: r.added }
+  lastFill = text === '' ? null : text
+  $.ui.invalidate('ui.render')
+}
+
+// Ask a fork for suggestions, detached, so nothing waits on it.
+function suggest($: EngineInterface, suggestsSkills: boolean): void {
+  const mine = ++token
+  show($, { kind: 'loading', token: mine })
+  void (async () => {
+    let items: Suggestion[] = []
+    try {
+      // Without the list the fork still suggests; slash prompts go unchecked.
+      const commands = await $.command.list().catch(() => null)
+      const known = commands === null ? null : new Set(commands.map(command => command.name))
+      const skills = suggestsSkills && commands !== null ? skillList(commands) : ''
+      const reply = await $.model.fork({ prompt: forkPrompt(skills) })
+      items = reply.isAnswered ? parseSuggestions(reply.text, known) : []
+    } catch (error) {
+      $.ui.log(`fork failed: ${String(error)}`)
+    }
+    // A newer turn started (or an `r` asked again) while we waited: drop ours.
+    if (view.kind !== 'loading' || view.token !== mine) return
+    show($, items.length === 0 ? { kind: 'hidden' } : offer('next', items))
+    if (items[0] !== undefined) void $.prompt.suggest({ text: items[0].prompt }).catch(() => undefined)
+  })()
 }
 
 export const register: Register = (on, options) => {
   const minTurnChars = typeof options?.minAnswerChars === 'number' ? options.minAnswerChars : 80
   const suggestsSkills = options?.suggestSkills !== false
+
+  on('session.start', async ($, e, next) => {
+    await $.command.register({
+      name: COMMAND,
+      description: 'next-steps: pause or resume suggestions for this session',
+      argumentHint: 'on | off',
+      immediate: true,
+    })
+    return next(e)
+  })
+
+  on('command.run', { command: COMMAND }, async ($, e) => {
+    const arg = e.args.trim().toLowerCase()
+    if (arg === 'off') {
+      enabled = false
+      token++
+      show($, { kind: 'hidden' })
+    } else if (arg === 'on') {
+      enabled = true
+    }
+    return { text: `next-steps is ${enabled ? 'on' : 'off'} for this session.` }
+  })
 
   // A new turn (typed or otherwise) hides whatever was offered.
   on('turn.start', async ($, e, next) => {
@@ -157,30 +258,60 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  // Turn over: ask the fork, detached, so the turn's completion never waits on it.
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
-    if (e.reason !== 'answer' || e.answer.trim().length < minTurnChars) return result
-    const turnId = e.turnId
-    show($, { kind: 'loading', turnId })
-    void (async () => {
-      let items: Suggestion[] = []
-      try {
-        // Without the list the fork still suggests; slash prompts go unchecked.
-        const commands = await $.command.list().catch(() => null)
-        const known = commands === null ? null : new Set(commands.map(command => command.name))
-        const skills = suggestsSkills && commands !== null ? skillList(commands) : ''
-        const reply = await $.model.fork({ prompt: forkPrompt(skills) })
-        items = reply.isAnswered ? parseSuggestions(reply.text, known) : []
-      } catch (error) {
-        $.ui.log(`fork failed: ${String(error)}`)
-      }
-      // A newer turn started (or another completed) while we waited: drop ours.
-      if (view.kind !== 'loading' || view.turnId !== turnId) return
-      show($, items.length === 0 ? { kind: 'hidden' } : { kind: 'offer', items })
-      if (items[0] !== undefined) void $.prompt.suggest({ text: items[0].prompt }).catch(() => undefined)
-    })()
+    if (!enabled || e.reason !== 'answer') return result
+    // A grilling round: its questions are the rows, no fork needed.
+    const questions = grillQuestions(e.answer)
+    if (questions.length > 0) {
+      token++
+      show($, offer('grill', questions.map(q => ({ label: clean(`Q${q.n}: ${q.title}`, LABEL_MAX), prompt: `Q${q.n}: yes` }))))
+      return result
+    }
+    if (e.answer.trim().length < minTurnChars) return result
+    suggest($, suggestsSkills)
     return result
+  })
+
+  // Digits typed at the end of the plugin's own draft pick instead of typing.
+  // Anything else types as usual and disarms this until the next pick.
+  on('prompt.edit', async ($, e, next) => {
+    if (view.kind !== 'offer' || lastFill === null) return next(e)
+    const atEnd = e.text === lastFill && e.start === e.text.length && e.end === e.start
+    const picks = atEnd ? burstPicks(e.inputText, view.items.length) : null
+    if (picks === null) {
+      lastFill = null
+      return next(e)
+    }
+    let draft = e.text
+    let current: Offer = view
+    for (const digit of picks) {
+      if (digit === 0) {
+        show($, { kind: 'hidden' })
+        return { text: draft, cursor: draft.length }
+      }
+      const r = pick(current, draft, digit)
+      if (r.note !== undefined) $.ui.toast(r.note)
+      draft = r.draft
+      current = { ...current, added: r.added }
+    }
+    view = current
+    lastFill = draft === '' ? null : draft
+    $.ui.invalidate('ui.render')
+    return { text: draft, cursor: draft.length }
+  })
+
+  // The focused row shows its whole prompt under it.
+  on('ui.focus', async ($, e, next) => {
+    if (view.kind === 'offer') {
+      const match = /^row:(\d+)$/.exec(e.element ?? '')
+      const focused = match === null ? null : Number(match[1])
+      if (focused !== view.focused) {
+        view = { ...view, focused }
+        $.ui.invalidate('ui.render')
+      }
+    }
+    return next(e)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next): Promise<RenderElement> => {
@@ -199,30 +330,40 @@ export const register: Register = (on, options) => {
       )
     }
 
-    const items = view.items
+    const o = view
     return (
       <Box flexDirection="column">
         {below}
         <Box marginTop={1} />
-        <Text dimColor>next:</Text>
-        {items.map((item, index) => (
-          <Box key={`s${index}`} marginLeft={2}>
-            <Button
-              hotkey={String(index + 1)}
-              plain
-              label={item.label}
-              onPress={() => {
-                show($, { kind: 'hidden' })
-                void $.prompt.fill({ text: item.prompt }).then(
-                  r => r.isFilled || $.ui.toast('could not fill the prompt box'),
-                  error => $.ui.toast(`could not fill: ${String(error)}`),
-                )
-              }}
-            />
+        <Text dimColor>{o.mode === 'grill' ? 'accept recommendation:' : 'next:'}</Text>
+        {o.items.map((item, index) => (
+          <Box key={`r${index}`} flexDirection="column" marginLeft={2}>
+            {o.added[index] ? (
+              <Button key={`row:${index}`} hotkey={String(index + 1)} plain label={item.label} onPress={() => press($, index + 1)}>
+                {item.label} <Text dimColor>(added)</Text>
+              </Button>
+            ) : (
+              <Button key={`row:${index}`} hotkey={String(index + 1)} plain label={item.label} onPress={() => press($, index + 1)} />
+            )}
+            {o.focused === index && item.prompt !== item.label ? (
+              <Box marginLeft={3}>
+                <Text dimColor>{item.prompt}</Text>
+              </Box>
+            ) : null}
           </Box>
         ))}
+        {o.items.length >= 2 ? (
+          <Box marginLeft={2}>
+            <Button key="all" hotkey="9" plain label="add all" onPress={() => press($, 9)} />
+          </Box>
+        ) : null}
+        {o.mode === 'next' ? (
+          <Box marginLeft={2}>
+            <Button key="fresh" hotkey="r" plain label="new ideas" onPress={() => suggest($, suggestsSkills)} />
+          </Box>
+        ) : null}
         <Box marginLeft={2}>
-          <Button hotkey="0" plain label="dismiss" onPress={() => show($, { kind: 'hidden' })} />
+          <Button key="dismiss" hotkey="0" plain label="dismiss" onPress={() => press($, 0)} />
         </Box>
       </Box>
     )
