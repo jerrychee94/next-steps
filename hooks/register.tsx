@@ -18,7 +18,7 @@
 // its full prompt, and /next-steps on|off pauses the fork for the session.
 
 import type { CommandInfo, EngineInterface, Register, RenderElement } from 'claude-code'
-import { addAll, addLine, burstPicks, grillQuestions, hasLine, removeLine } from './picks'
+import { addAll, addLine, answers, burstPicks, grillQuestions, hasLine, removeLine } from './picks'
 import type { Suggestion } from './picks'
 
 type Offer = {
@@ -174,12 +174,20 @@ function offer(mode: Offer['mode'], items: Suggestion[]): Offer {
 
 // One pick against a draft: 1-8 toggles that row, 9 adds every row.
 function pick(o: Offer, draft: string, digit: number): { draft: string; added: boolean[]; note?: string } {
-  if (digit === 9) return { draft: addAll(draft, o.items), added: o.items.map(() => true) }
+  const holds = o.mode === 'grill' ? answers : hasLine
+  if (digit === 9) {
+    const all = addAll(draft, o.items, holds)
+    return { draft: all, added: o.items.map(item => hasLine(all, item.prompt)) }
+  }
   const i = digit - 1
   const item = o.items[i]
   if (item === undefined) return { draft, added: o.added }
   const added = o.added.map((on, j) => (j === i ? !on : on))
-  if (!o.added[i]) return { draft: hasLine(draft, item.prompt) ? draft : addLine(draft, item.prompt), added }
+  if (!o.added[i]) {
+    if (hasLine(draft, item.prompt)) return { draft, added }
+    if (holds(draft, item.prompt)) return { draft, added: o.added, note: 'already answered in the draft' }
+    return { draft: addLine(draft, item.prompt), added }
+  }
   const removed = removeLine(draft, item.prompt)
   return removed === null ? { draft, added, note: 'edited, not removed' } : { draft: removed, added }
 }

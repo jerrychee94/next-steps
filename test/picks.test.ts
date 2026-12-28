@@ -1,6 +1,6 @@
 // Run: claude plugin test .
 import { expect, test } from 'claude-code/testing'
-import { addAll, addLine, burstPicks, grillQuestions, removeLine } from '../hooks/picks'
+import { addAll, addLine, answers, burstPicks, grillQuestions, removeLine } from '../hooks/picks'
 
 const items = [
   { label: 'a', prompt: 'run the tests' },
@@ -36,4 +36,15 @@ test('grill questions', () => {
     { n: '2', title: 'Unselect' },
   ])
   expect(grillQuestions('no questions here')).toEqual([])
+  expect(grillQuestions('❓ **Q1** - **<question title>**: <body>')).toEqual([]) // a quoted example
+})
+
+test('a typed answer to a grill question counts as answered', () => {
+  expect(answers('Q1: no, use b', 'Q1: yes')).toBe(true)
+  expect(answers('Q10: yes', 'Q1: yes')).toBe(false)
+  const grill = [
+    { label: 'Q1', prompt: 'Q1: yes' },
+    { label: 'Q2', prompt: 'Q2: yes' },
+  ]
+  expect(addAll('Q1: no, use b', grill, answers)).toBe('Q1: no, use b\nQ2: yes')
 })

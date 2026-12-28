@@ -24,14 +24,26 @@ export function hasLine(draft: string, prompt: string): boolean {
   return draft.split('\n').includes(prompt)
 }
 
-// Adds every suggestion not already a line of the draft, in list order.
-export function addAll(draft: string, items: readonly Suggestion[]): string {
-  return items.reduce((text, item) => (hasLine(text, item.prompt) ? text : addLine(text, item.prompt)), draft)
+// Adds every suggestion the draft does not already hold, in list order.
+export function addAll(
+  draft: string,
+  items: readonly Suggestion[],
+  holds: (draft: string, prompt: string) => boolean = hasLine,
+): string {
+  return items.reduce((text, item) => (holds(text, item.prompt) ? text : addLine(text, item.prompt)), draft)
+}
+
+// A grill row's prompt is "Qn: yes"; any line starting "Qn:" (say "Q1: no, use b")
+// already answers that question.
+export function answers(draft: string, prompt: string): boolean {
+  const prefix = prompt.slice(0, prompt.indexOf(':') + 1)
+  return prefix !== '' && draft.split('\n').some(line => line.trimStart().startsWith(prefix))
 }
 
 // A grilling round: "❓ **Q1** - **Title**: ...". One row per question;
 // pressing it toggles "Q1: yes" (accept the recommendation) in the draft.
-const GRILL_QUESTION = /❓\s*\*\*Q(\d+)\*\*\s*[-–—]\s*\*\*([^*\n]+)\*\*/gu
+// A "<placeholder>" title is a quoted example of the format, not a question.
+const GRILL_QUESTION = /❓\s*\*\*Q(\d+)\*\*\s*[-–—]\s*\*\*(?!<)([^*\n]+)\*\*/gu
 const GRILL_MAX = 8 // digits 1-8; 9 is "add all", 0 dismisses
 
 export function grillQuestions(answer: string): { n: string; title: string }[] {

@@ -31,7 +31,7 @@ Then run `/reload-plugins`. If the original `next-steps@claude-community` is ins
 - **9 adds all** (shown with two or more suggestions): every suggestion not already in the draft, in list order.
 - **Keep typing numbers.** After a pick, while the draft is exactly what the plugin last wrote, a digit typed at its end picks from the list instead of typing (0 dismisses). A quick burst of up to four digits picks each in order. Any other key, a cursor move or a number past the list types as usual and ends this until the next pick. A paste of up to four digits right after a pick also picks: the engine cannot tell it from fast typing. After editing, press ctrl+x tab, then the number, or click the row.
 - **r** asks for new ideas (one more fork).
-- **Grill mode.** When an answer is a grilling round (`❓ **Q1** - **Title**: ...`), the rows are its questions. Pressing one toggles `Q1: yes` (accept the recommendation) in the draft, and 9 accepts all. No fork is made.
+- **Grill mode.** When an answer is a grilling round (`❓ **Q1** - **Title**: ...`), the rows are its questions. Pressing one toggles `Q1: yes` (accept the recommendation) in the draft, and 9 accepts all. A question you already answered yourself (any line starting `Q1:`) is left as you wrote it. No fork is made.
 - **Preview.** The focused row shows its whole prompt under it.
 - **`/next-steps off`** pauses suggestions for this session; `/next-steps on` resumes.
 
