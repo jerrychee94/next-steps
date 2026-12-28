@@ -36,8 +36,8 @@ export function addAll(
 // A grill row's prompt is "Qn: yes"; any line starting "Qn:" (say "Q1: no, use b")
 // already answers that question.
 export function answers(draft: string, prompt: string): boolean {
-  const prefix = prompt.slice(0, prompt.indexOf(':') + 1)
-  return prefix !== '' && draft.split('\n').some(line => line.trimStart().startsWith(prefix))
+  const prefix = prompt.slice(0, prompt.indexOf(':') + 1).toLowerCase()
+  return prefix !== '' && draft.split('\n').some(line => line.trimStart().toLowerCase().startsWith(prefix))
 }
 
 // A grilling round: "❓ **Q1** - **Title**: ...". One row per question;

@@ -42,6 +42,7 @@ test('grill questions', () => {
 test('a typed answer to a grill question counts as answered', () => {
   expect(answers('Q1: no, use b', 'Q1: yes')).toBe(true)
   expect(answers('Q10: yes', 'Q1: yes')).toBe(false)
+  expect(answers('q1: no', 'Q1: yes')).toBe(true) // typed in lowercase
   const grill = [
     { label: 'Q1', prompt: 'Q1: yes' },
     { label: 'Q2', prompt: 'Q2: yes' },
