@@ -23,7 +23,7 @@ claude plugin marketplace add jerrychee94/next-steps
 claude plugin install next-steps@next-steps-fork
 ```
 
-Then run `/reload-plugins`. If the original `next-steps@claude-community` is installed, disable it first: both draw the same rows.
+Then run `/reload-plugins`. The installer may say "2 userConfig options not yet set": that is safe to ignore, both options have defaults (see Options below). If the original `next-steps@claude-community` is installed, disable it first: both draw the same rows.
 
 ## Fork additions
 
