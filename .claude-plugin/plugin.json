@@ -1,6 +1,6 @@
 {
   "name": "next-steps",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "After each turn, suggests up to three next prompts above the input. Pick several (1, 2, 3, or 9 for all), press again to take one back out, r for new ideas, 0 to dismiss. A grilling round's questions become rows to accept.",
   "author": {
     "name": "Thariq Shihipar"
